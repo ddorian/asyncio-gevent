@@ -6,6 +6,9 @@ __all__ = ["greenlet_to_future"]
 
 
 def _dead_greenlet_to_future(greenlet: gevent.Greenlet, future: asyncio.Future, autocancel_future: bool) -> None:
+    if future.done():
+        return
+
     try:
         result = greenlet.get(block=False)
         if autocancel_future and isinstance(result, gevent.GreenletExit):
@@ -26,7 +29,8 @@ async def _await_greenlet(
     if not greenlet and autostart_greenlet:
         greenlet.start()
 
-    future: asyncio.Future = asyncio.Future()
+    loop = asyncio.get_running_loop()
+    future: asyncio.Future = loop.create_future()
 
     # If the greenlet is dead, set the result
 
@@ -35,16 +39,17 @@ async def _await_greenlet(
     else:
 
         def cb(_):
-            _dead_greenlet_to_future(greenlet, future, autocancel_future)
+            # runs in the hub; call_soon_threadsafe also wakes up the loop
+            try:
+                loop.call_soon_threadsafe(_dead_greenlet_to_future, greenlet, future, autocancel_future)
+            except RuntimeError:
+                # loop closed before the greenlet finished
+                pass
 
         greenlet.link(cb)
 
     try:
-        loop = asyncio.get_running_loop()
-
-        result, _ = await asyncio.gather(future, loop.run_in_executor(None, greenlet.join))
-
-        return result
+        return await future
     except asyncio.CancelledError:
         if autokill_greenlet:
             greenlet.kill()

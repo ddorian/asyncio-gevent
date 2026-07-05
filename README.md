@@ -53,6 +53,8 @@ After setting the event loop policy, asyncio will use an event loop that uses gr
 
 Under the hood, it uses the default selector-based event loop in asyncio with the the gevent selector implementation.
 
+`loop.run_in_executor(None, func)` runs `func` on gevent's thread pool. Under monkey patching the default `ThreadPoolExecutor`'s workers are greenlets, so a genuinely blocking call would stall the loop; gevent's thread pool uses real OS threads even when patched.
+
 Alternatively, you can also manually set and use the event loop.
 
 ```py3

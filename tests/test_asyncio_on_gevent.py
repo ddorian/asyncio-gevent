@@ -100,3 +100,53 @@ def asyncio_on_gevent_supports_awaiting_greenlets_2(parent_thread):
     time.sleep(1)
 
     return 42
+
+
+# test_asyncio_on_gevent_runs_executor_jobs_in_real_threads
+
+
+def test_asyncio_on_gevent_runs_executor_jobs_in_real_threads():
+    ticks = asyncio.run(asyncio_on_gevent_runs_executor_jobs_in_real_threads_async())
+
+    # If the blocking call had run in a greenlet, it would have stalled the
+    # loop and the ticker would have barely run
+    assert ticks > 5
+
+
+async def asyncio_on_gevent_runs_executor_jobs_in_real_threads_async():
+    loop = asyncio.get_running_loop()
+
+    # An unpatched sleep really blocks the thread it runs in
+    blocking_sleep = gevent.monkey.get_original("time", "sleep")
+
+    job = loop.run_in_executor(None, blocking_sleep, 0.5)
+
+    ticks = 0
+    while not job.done():
+        ticks += 1
+        await asyncio.sleep(0.01)
+
+    await job
+
+    return ticks
+
+
+# test_asyncio_on_gevent_propagates_executor_exceptions
+
+
+def test_asyncio_on_gevent_propagates_executor_exceptions():
+    result = asyncio.run(asyncio_on_gevent_propagates_executor_exceptions_async())
+    assert result == 42
+
+
+async def asyncio_on_gevent_propagates_executor_exceptions_async():
+    loop = asyncio.get_running_loop()
+
+    def raises():
+        raise ValueError("boom")
+
+    try:
+        await loop.run_in_executor(None, raises)
+    except ValueError as e:
+        assert str(e) == "boom"
+        return 42
