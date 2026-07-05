@@ -3,6 +3,7 @@ import gevent.monkey
 gevent.monkey.patch_all()
 
 import asyncio  # noqa: E402
+import socket  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
 
@@ -100,3 +101,44 @@ def asyncio_on_gevent_supports_awaiting_greenlets_2(parent_thread):
     time.sleep(1)
 
     return 42
+
+
+# test_asyncio_on_gevent_resolves_names_with_the_gevent_resolver
+
+
+def test_asyncio_on_gevent_resolves_names_with_the_gevent_resolver():
+    result = asyncio.run(asyncio_on_gevent_resolves_names_with_the_gevent_resolver_async())
+    expected = socket.getaddrinfo("localhost", 80, family=socket.AF_INET, type=socket.SOCK_STREAM)
+    assert result == expected
+
+
+async def asyncio_on_gevent_resolves_names_with_the_gevent_resolver_async():
+    loop = asyncio.get_running_loop()
+
+    # Name resolution must not go through the default thread pool executor
+    def fail(*args, **kwargs):
+        raise AssertionError("getaddrinfo must not use run_in_executor")
+
+    loop.run_in_executor = fail  # type: ignore
+
+    return await loop.getaddrinfo("localhost", 80, family=socket.AF_INET, type=socket.SOCK_STREAM)
+
+
+# test_asyncio_on_gevent_resolves_nameinfo_with_the_gevent_resolver
+
+
+def test_asyncio_on_gevent_resolves_nameinfo_with_the_gevent_resolver():
+    result = asyncio.run(asyncio_on_gevent_resolves_nameinfo_with_the_gevent_resolver_async())
+    expected = socket.getnameinfo(("127.0.0.1", 80), 0)
+    assert result == expected
+
+
+async def asyncio_on_gevent_resolves_nameinfo_with_the_gevent_resolver_async():
+    loop = asyncio.get_running_loop()
+
+    def fail(*args, **kwargs):
+        raise AssertionError("getnameinfo must not use run_in_executor")
+
+    loop.run_in_executor = fail  # type: ignore
+
+    return await loop.getnameinfo(("127.0.0.1", 80), 0)

@@ -53,6 +53,8 @@ After setting the event loop policy, asyncio will use an event loop that uses gr
 
 Under the hood, it uses the default selector-based event loop in asyncio with the the gevent selector implementation.
 
+Name resolution (`loop.getaddrinfo` and `loop.getnameinfo`) is routed through gevent's cooperative resolver in a spawned greenlet instead of asyncio's default thread pool executor, so DNS lookups don't block the loop, honour the configured gevent resolver (e.g. `GEVENT_RESOLVER=ares`) and avoid the thread pool entirely.
+
 Alternatively, you can also manually set and use the event loop.
 
 ```py3
